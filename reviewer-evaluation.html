@@ -125,8 +125,10 @@
     <script src="script.js"></script>
     <script>
       (() => {
-        const accessCode = "article2026";
-        const accessSessionKey = "ijlesReviewerAccessArticle2026";
+        const accessSessionKey = "ijlesReviewerAccessCode";
+        const defaultEndpoint = "https://script.google.com/macros/s/AKfycbzWxHs32p8iDMiZZuca999zMmWqWQ14ZMzwRM4zGrvfzgwfeJyGad2S4zgdLC6nWn3h/exec";
+        const getEndpoint = () => (window.IJLES_CONFIG && window.IJLES_CONFIG.googleAppsScriptEndpoint) || defaultEndpoint;
+        let reviewerCode = "";
         const comments = [
           ["Originality and Contribution", "Comment on the originality of the study and its contribution to language, education, or society."],
           ["Theoretical Background and Literature", "Comment on the adequacy, relevance, and currency of the literature and theoretical framework."],
@@ -145,11 +147,38 @@
         const downloadButton = document.querySelector("#download-review");
         const submitStatus = document.querySelector("#submit-status");
 
-        const unlockForm = () => {
+        const unlockForm = (code) => {
+          reviewerCode = code;
           gate.classList.add("is-hidden");
           panel.classList.remove("is-hidden");
-          sessionStorage.setItem(accessSessionKey, "true");
+          sessionStorage.setItem(accessSessionKey, code);
         };
+
+        const lockForm = (text) => {
+          reviewerCode = "";
+          sessionStorage.removeItem(accessSessionKey);
+          panel.classList.add("is-hidden");
+          gate.classList.remove("is-hidden");
+          password.value = "";
+          message.textContent = text || "";
+          password.focus();
+        };
+
+        const postToServer = async (payload) => {
+          const response = await fetch(getEndpoint(), {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify(payload)
+          });
+          const text = await response.text();
+          try {
+            return JSON.parse(text);
+          } catch (error) {
+            throw new Error("The editorial office server sent an unexpected response.");
+          }
+        };
+
+        const isAccessError = (result) => result && ["ACCESS_DENIED", "ACCESS_LOCKED", "ACCESS_NOT_CONFIGURED"].includes(result.code);
 
         comments.forEach(([title, hint], index) => {
           const field = document.createElement("div");
@@ -198,11 +227,26 @@
           return report;
         };
 
-        unlock.addEventListener("click", () => {
-          if (password.value.trim() === accessCode) {
-            unlockForm();
-          } else {
-            message.textContent = "The access code is incorrect. Please check the code sent by the editorial office.";
+        unlock.addEventListener("click", async () => {
+          const entered = password.value.trim();
+          if (!entered) {
+            message.textContent = "Please enter the access code sent by the editorial office.";
+            return;
+          }
+          unlock.disabled = true;
+          message.textContent = "Checking the access code...";
+          try {
+            const result = await postToServer({ formType: "verify-reviewer-access", accessCode: entered });
+            if (result && result.success && result.valid) {
+              message.textContent = "";
+              unlockForm(entered);
+            } else {
+              message.textContent = (result && result.message) || "The access code is incorrect. Please check the code sent by the editorial office.";
+            }
+          } catch (error) {
+            message.textContent = "The access code could not be checked right now. Please try again in a moment, or contact ijlescontact@gmail.com.";
+          } finally {
+            unlock.disabled = false;
           }
         });
 
@@ -217,7 +261,7 @@
 
         form.addEventListener("submit", async (event) => {
           event.preventDefault();
-          const endpoint = (window.IJLES_CONFIG && window.IJLES_CONFIG.googleAppsScriptEndpoint) || "https://script.google.com/macros/s/AKfycbzWxHs32p8iDMiZZuca999zMmWqWQ14ZMzwRM4zGrvfzgwfeJyGad2S4zgdLC6nWn3h/exec";
+          const endpoint = getEndpoint();
           if (!endpoint) {
             submitStatus.textContent = "Online review submission is being configured. Please download the draft report and email it to IJLES for now.";
             return;
@@ -241,6 +285,7 @@
               if (value instanceof File || key === "botcheck") continue;
               payload[key] = value;
             }
+            payload.accessCode = reviewerCode;
 
             if (file) {
               payload.file = {
@@ -250,15 +295,18 @@
               };
             }
 
-            await fetch(endpoint, {
-              method: "POST",
-              mode: "no-cors",
-              headers: { "Content-Type": "text/plain;charset=utf-8" },
-              body: JSON.stringify(payload)
-            });
+            const result = await postToServer(payload);
 
-            submitStatus.textContent = "Your review submission request has been sent. Please check the IJLES Drive folder and ijlescontact@gmail.com for confirmation.";
-            form.reset();
+            if (result && result.success) {
+              submitStatus.textContent = "Thank you. Your review report has been received by the IJLES editorial office.";
+              form.reset();
+            } else if (isAccessError(result)) {
+              downloadReport();
+              lockForm(`${result.message} A draft copy of your report has been downloaded so your work is not lost.`);
+              submitStatus.textContent = "After pressing submit, the report will be sent directly to the IJLES editorial office.";
+            } else {
+              submitStatus.textContent = `Submission could not be completed: ${(result && result.message) || "Unknown error."} Please download the draft report and email it to IJLES.`;
+            }
           } catch (error) {
             submitStatus.textContent = `Submission could not be completed: ${error.message} Please download the draft report and email it to IJLES.`;
           } finally {
@@ -266,8 +314,9 @@
           }
         });
 
-        if (sessionStorage.getItem(accessSessionKey) === "true") {
-          unlockForm();
+        const savedCode = sessionStorage.getItem(accessSessionKey);
+        if (savedCode) {
+          unlockForm(savedCode);
         }
       })();
     </script>

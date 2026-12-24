@@ -8,18 +8,76 @@ const IJLES_CONFIG = {
   reviewerReportLogName: "IJLES Reviewer Report Log"
 };
 
+// The reviewer access code lives only in Script Properties under this key.
+// Set it in the Apps Script editor: Project Settings > Script Properties.
+const REVIEWER_ACCESS_CODE_PROPERTY = "REVIEWER_ACCESS_CODE";
+const REVIEWER_MAX_FAILED_ATTEMPTS = 20;
+const REVIEWER_LOCKOUT_SECONDS = 600;
+
 function doPost(e) {
   try {
-    const payload = JSON.parse(e.postData.contents || "{}");
+    const payload = JSON.parse((e && e.postData && e.postData.contents) || "{}");
     const formType = payload.formType || "author-submission";
-    const result = formType === "reviewer-evaluation"
-      ? saveReviewerEvaluation_(payload)
-      : saveAuthorSubmission_(payload);
 
-    return jsonResponse_({ success: true, result });
+    if (formType === "verify-reviewer-access") {
+      checkReviewerAccess_(payload.accessCode);
+      return jsonResponse_({ success: true, valid: true });
+    }
+
+    if (formType === "reviewer-evaluation") {
+      checkReviewerAccess_(payload.accessCode);
+      delete payload.accessCode;
+      return jsonResponse_({ success: true, result: saveReviewerEvaluation_(payload) });
+    }
+
+    if (formType === "author-submission") {
+      delete payload.accessCode;
+      return jsonResponse_({ success: true, result: saveAuthorSubmission_(payload) });
+    }
+
+    return jsonResponse_({ success: false, code: "UNKNOWN_FORM", message: "Unknown form type." });
   } catch (error) {
-    return jsonResponse_({ success: false, message: error.message });
+    return jsonResponse_({
+      success: false,
+      code: error.code || "ERROR",
+      message: error.message
+    });
   }
+}
+
+function checkReviewerAccess_(enteredCode) {
+  const expected = PropertiesService.getScriptProperties().getProperty(REVIEWER_ACCESS_CODE_PROPERTY);
+  if (!expected) {
+    throw accessError_("ACCESS_NOT_CONFIGURED", "The reviewer area is not available at the moment. Please contact the IJLES editorial office.");
+  }
+
+  const cache = CacheService.getScriptCache();
+  const failedKey = "reviewerFailedAttempts";
+  const failed = Number(cache.get(failedKey) || 0);
+  if (failed >= REVIEWER_MAX_FAILED_ATTEMPTS) {
+    throw accessError_("ACCESS_LOCKED", "Too many incorrect attempts. Please wait a few minutes and try again.");
+  }
+
+  if (!safeEquals_(String(enteredCode || "").trim(), expected.trim())) {
+    cache.put(failedKey, String(failed + 1), REVIEWER_LOCKOUT_SECONDS);
+    Utilities.sleep(800);
+    throw accessError_("ACCESS_DENIED", "The access code is incorrect. Please check the code sent by the editorial office.");
+  }
+}
+
+function safeEquals_(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+function accessError_(code, message) {
+  const error = new Error(message);
+  error.code = code;
+  return error;
 }
 
 function doGet() {
@@ -274,7 +332,7 @@ function saveUploadedFile_(folder, filePayload, preferredBaseName) {
 function buildReviewerReportText_(payload) {
   const lines = ["IJLES REVIEWER EVALUATION REPORT", ""];
   Object.keys(payload).forEach((key) => {
-    if (key === "file" || key === "formType") return;
+    if (key === "file" || key === "formType" || key === "accessCode") return;
     lines.push(`${key}:`);
     lines.push(String(payload[key] || ""));
     lines.push("");
