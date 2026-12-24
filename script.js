@@ -34,7 +34,7 @@ if (footer && !footer.querySelector(".footer-grid")) {
       <div><h2>Journal</h2><a href="about.html">About</a><a href="aims-scope.html">Aims &amp; Scope</a><a href="editorial.html">Editorial Board</a><a href="call-for-papers.html">Call for Papers</a></div>
       <div><h2>For Authors</h2><a href="authors.html">Author Guidelines</a><a href="contact.html">Submit a Manuscript</a><a href="submission-checklist.html">Submission Checklist</a><a href="fees.html">Publication Fees</a></div>
       <div><h2>Policies</h2><a href="policies.html">Publication Ethics</a><a href="policies.html#peer-review">Peer Review</a><a href="policies.html#open-access">Open Access</a><a href="privacy.html">Privacy Statement</a></div>
-      <div><h2>Contact</h2><a href="mailto:ijlescontact@gmail.com">ijlescontact@gmail.com</a><a href="faq.html">FAQ</a><a href="indexing.html">Indexing</a></div>
+      <div><h2>Contact</h2><a href="mailto:editor@ijles.org">editor@ijles.org</a><a href="faq.html">FAQ</a><a href="indexing.html">Indexing</a></div>
     </div>
     <div class="container copyright">&copy; <span data-current-year></span> International Journal of Language, Education and Society. All rights reserved.</div>
   `;
