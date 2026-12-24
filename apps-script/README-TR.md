@@ -57,3 +57,16 @@ Yazar başvurularında hem klasör hem de yüklenen dosya şu mantıkla adlandı
 ## Not
 
 Sitede endpoint URL boşken formlar e-posta yedeğine yönlendirir. Web App URL eklendikten sonra formlar Google Drive sistemine gönderim yapar.
+
+## Hakem Erişim Kodu
+
+Hakem sayfasının erişim kodu artık sitede veya bu depoda tutulmaz. Kod yalnızca Apps Script projesinin Script Properties alanında durur ve her hakem girişinde ve her rapor gönderiminde sunucuda kontrol edilir.
+
+1. Apps Script editöründe soldaki dişli simgesine (`Project Settings`) tıkla.
+2. En alttaki `Script Properties` bölümünde `Add script property` seç.
+3. Property adı olarak `REVIEWER_ACCESS_CODE` yaz, Value alanına hakemlere vereceğin kodu yaz ve `Save script properties` de.
+4. Kodu değiştirmek istediğinde aynı satırın değerini güncellemen yeterli; yeniden deploy gerekmez.
+
+Kod tanımlı değilse hakem alanı kapalı kalır. 10 dakika içinde 20 yanlış deneme olursa giriş 10 dakika boyunca durdurulur.
+
+Önemli: Kod değişikliğinden sonra önce Apps Script'i yeni sürümle deploy et, sonra sitedeki değişikliği yayına al. Ters sırada yapılırsa eski script hakem girişini yazar başvurusu sanıp boş bir kayıt açabilir.
