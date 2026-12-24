@@ -437,32 +437,23 @@ function doGet(e) {
       return jsonResponse_({ success: false, code: "ERROR", message: "Token could not be created." });
     }
   }
-  try {
-    const workspace = getWorkspace_();
-    const data = {
-      rootFolderUrl: workspace.rootFolder.getUrl(),
-      authorFolderUrl: workspace.authorFolder.getUrl(),
-      reviewerFolderUrl: workspace.reviewerFolder.getUrl(),
-      logsFolderUrl: workspace.logsFolder.getUrl(),
-      authorLogUrl: SpreadsheetApp.openById(workspace.authorSheetId).getUrl(),
-      reviewerLogUrl: SpreadsheetApp.openById(workspace.reviewerSheetId).getUrl()
-    };
+  // The public address shows no Drive links. To see them, run showWorkspaceLinks
+  // from the Apps Script editor and open the execution log.
+  return HtmlService.createHtmlOutput("<h1>IJLES Submission Portal</h1><p>The submission service is running.</p>");
+}
 
-    return HtmlService.createHtmlOutput([
-      "<h1>IJLES Submission Portal is ready</h1>",
-      "<p>The Google Drive workspace has been created or verified for this account.</p>",
-      "<ul>",
-      `<li><a href="${data.rootFolderUrl}" target="_blank">IJLES Editorial Office</a></li>`,
-      `<li><a href="${data.logsFolderUrl}" target="_blank">00 Logs</a></li>`,
-      `<li><a href="${data.authorFolderUrl}" target="_blank">01 Author Submissions</a></li>`,
-      `<li><a href="${data.reviewerFolderUrl}" target="_blank">02 Reviewer Reports</a></li>`,
-      `<li><a href="${data.authorLogUrl}" target="_blank">IJLES Submission Log</a></li>`,
-      `<li><a href="${data.reviewerLogUrl}" target="_blank">IJLES Reviewer Report Log</a></li>`,
-      "</ul>"
-    ].join(""));
-  } catch (error) {
-    return HtmlService.createHtmlOutput(`<h1>IJLES Submission Portal Error</h1><p>${escapeHtml_(error.message)}</p>`);
-  }
+function showWorkspaceLinks() {
+  const workspace = getWorkspace_();
+  const links = [
+    ["IJLES Editorial Office", workspace.rootFolder.getUrl()],
+    ["00 Logs", workspace.logsFolder.getUrl()],
+    ["01 Author Submissions", workspace.authorFolder.getUrl()],
+    ["02 Reviewer Reports", workspace.reviewerFolder.getUrl()],
+    ["IJLES Submission Log", SpreadsheetApp.openById(workspace.authorSheetId).getUrl()],
+    ["IJLES Reviewer Report Log", SpreadsheetApp.openById(workspace.reviewerSheetId).getUrl()]
+  ];
+  links.forEach(([name, url]) => Logger.log(`${name}: ${url}`));
+  return links;
 }
 
 function saveAuthorSubmission_(payload) {

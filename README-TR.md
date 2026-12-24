@@ -46,4 +46,6 @@ Yazar başvuru formu Apps Script tarafında şu kontrollerden geçer. Ayarlar `I
 - Log sayfasına yazılan metinler formül olarak çalışmaz.
 - Sayfa artık sunucunun gerçek cevabını gösterir: başarılı gönderimde başvuru numarasını, hatada sebebini yazar.
 
+Web uygulaması adresi tarayıcıda açılınca artık Drive klasör ve tablo bağlantılarını göstermez. Bağlantıları görmek için Apps Script editöründe `showWorkspaceLinks` işlevini çalıştırıp Yürütme günlüğüne bak.
+
 Hakem formundaki dosya da (isteğe bağlı) yalnızca DOC, DOCX ya da PDF olabilir ve aynı içerik ve boyut kontrolünden geçer.
