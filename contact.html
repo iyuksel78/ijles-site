@@ -27,6 +27,7 @@
           <h2 id="submit-form">Submit Manuscript</h2>
           <form class="submission-form" id="author-submission-form" action="#" method="POST" enctype="multipart/form-data">
             <input type="checkbox" name="botcheck" class="is-hidden" tabindex="-1" autocomplete="off">
+            <div class="is-hidden" aria-hidden="true"><label for="submission-website">Website</label><input id="submission-website" name="website" type="text" tabindex="-1" autocomplete="off"></div>
             <div class="form-grid">
               <div class="form-row wide"><label for="submission-title">Manuscript Title</label><input id="submission-title" name="Manuscript Title" required></div>
               <div class="form-row"><label for="corresponding-author">Corresponding Author</label><input id="corresponding-author" name="Corresponding Author" required></div>
@@ -42,7 +43,7 @@
                 </select>
               </div>
               <div class="form-row wide"><label for="submission-note">Author Note <span class="optional-label">optional</span></label><textarea id="submission-note" name="Author Note" rows="4" placeholder="Brief message to the editorial office..."></textarea></div>
-              <div class="form-row wide"><label for="submission-file">Submission File</label><input id="submission-file" name="attachment" type="file" accept=".doc,.docx,.pdf,.zip" required><small>Upload one DOC, DOCX, PDF, or ZIP file. If your files are large or multiple, send them by email after submitting this form.</small></div>
+              <div class="form-row wide"><label for="submission-file">Submission File</label><input id="submission-file" name="attachment" type="file" accept=".doc,.docx,.pdf,.zip" required><small>Upload one DOC, DOCX, PDF, or ZIP file of up to 20 MB. If your files are large or multiple, send them by email after submitting this form.</small></div>
             </div>
             <div class="submission-declarations">
               <label><input type="checkbox" name="Originality Declaration" value="Confirmed" required> The manuscript is original and is not under review elsewhere.</label>
@@ -119,6 +120,30 @@
         const status = document.querySelector("#author-submit-status");
         if (!form || !status) return;
 
+        const endpoint = (window.IJLES_CONFIG && window.IJLES_CONFIG.googleAppsScriptEndpoint) || "https://script.google.com/macros/s/AKfycbzWxHs32p8iDMiZZuca999zMmWqWQ14ZMzwRM4zGrvfzgwfeJyGad2S4zgdLC6nWn3h/exec";
+        const allowedExtensions = [".doc", ".docx", ".pdf", ".zip"];
+        const maxFileBytes = 20 * 1024 * 1024;
+        const minFillMs = 3500;
+        const maxTokenAgeMs = 5 * 60 * 60 * 1000;
+        let formToken = "";
+        let tokenReceivedAt = 0;
+
+        const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+        const loadFormToken = async () => {
+          if (!endpoint) return;
+          try {
+            const response = await fetch(`${endpoint}?action=form-token`, { method: "GET" });
+            const result = JSON.parse(await response.text());
+            if (result && result.success && result.token) {
+              formToken = result.token;
+              tokenReceivedAt = Date.now();
+            }
+          } catch (error) {
+            formToken = "";
+          }
+        };
+
         const readFileAsBase64 = (file) => new Promise((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => {
@@ -129,24 +154,48 @@
           reader.readAsDataURL(file);
         });
 
+        loadFormToken();
+
         form.addEventListener("submit", async (event) => {
           event.preventDefault();
-          const endpoint = (window.IJLES_CONFIG && window.IJLES_CONFIG.googleAppsScriptEndpoint) || "https://script.google.com/macros/s/AKfycbzWxHs32p8iDMiZZuca999zMmWqWQ14ZMzwRM4zGrvfzgwfeJyGad2S4zgdLC6nWn3h/exec";
           if (!endpoint) {
             status.textContent = "Online submission is being configured. Please use the Email Backup button for now.";
             return;
           }
 
-          status.textContent = "Submitting manuscript...";
           const submitButton = form.querySelector('button[type="submit"]');
+          const file = document.querySelector("#submission-file").files[0];
+          if (!file) {
+            status.textContent = "Please select a manuscript file.";
+            return;
+          }
+          const extension = (file.name.match(/\.[^.]+$/) || [""])[0].toLowerCase();
+          if (!allowedExtensions.includes(extension)) {
+            status.textContent = "Only DOC, DOCX, PDF, or ZIP files can be uploaded. Please choose another file.";
+            return;
+          }
+          if (file.size > maxFileBytes) {
+            status.textContent = "The file is larger than 20 MB. Please upload a smaller file, or submit the form with your main manuscript and send the other files by email.";
+            return;
+          }
+
+          status.textContent = "Submitting manuscript...";
           submitButton.disabled = true;
 
           try {
-            const file = document.querySelector("#submission-file").files[0];
-            if (!file) throw new Error("Please select a manuscript file.");
+            if (!formToken || Date.now() - tokenReceivedAt > maxTokenAgeMs) {
+              await loadFormToken();
+            }
+            const elapsed = Date.now() - tokenReceivedAt;
+            if (formToken && elapsed < minFillMs) {
+              await wait(minFillMs - elapsed);
+            }
 
             const payload = {
               formType: "author-submission",
+              formToken,
+              website: document.querySelector("#submission-website").value,
+              botcheck: form.querySelector('[name="botcheck"]').checked,
               manuscriptTitle: document.querySelector("#submission-title").value.trim(),
               correspondingAuthor: document.querySelector("#corresponding-author").value.trim(),
               authorEmail: document.querySelector("#author-email").value.trim(),
@@ -163,15 +212,33 @@
               }
             };
 
-            await fetch(endpoint, {
+            const response = await fetch(endpoint, {
               method: "POST",
-              mode: "no-cors",
               headers: { "Content-Type": "text/plain;charset=utf-8" },
               body: JSON.stringify(payload)
             });
+            let result;
+            try {
+              result = JSON.parse(await response.text());
+            } catch (error) {
+              throw new Error("The editorial office server sent an unexpected response.");
+            }
 
-            status.textContent = "Your submission request has been sent. Please check the IJLES Drive folder and editor@ijles.org for confirmation.";
-            form.reset();
+            if (result && result.success) {
+              const submissionId = result.result && result.result.submissionId;
+              status.textContent = submissionId
+                ? `Thank you. Your manuscript has been received by the IJLES editorial office. Your submission ID is ${submissionId}.`
+                : "Thank you. Your manuscript has been received by the IJLES editorial office.";
+              form.reset();
+              formToken = "";
+              loadFormToken();
+            } else {
+              status.textContent = `Submission could not be completed: ${(result && result.message) || "Unknown error."} If the problem continues, please use the Email Backup button.`;
+              if (result && /^TOKEN_/.test(result.code || "")) {
+                formToken = "";
+                loadFormToken();
+              }
+            }
           } catch (error) {
             status.textContent = `Submission could not be completed: ${error.message} Please use the Email Backup button.`;
           } finally {
